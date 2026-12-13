@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"errors"
 	"scriberr/internal/models"
 	"time"
 
@@ -13,6 +14,7 @@ type UserRepository interface {
 	Repository[models.User]
 	FindByUsername(ctx context.Context, username string) (*models.User, error)
 	Count(ctx context.Context) (int64, error)
+	CreateFirst(ctx context.Context, user *models.User) (bool, error)
 	CountWithAutoTranscription(ctx context.Context) (int64, error)
 }
 
@@ -39,6 +41,30 @@ func (r *userRepository) Count(ctx context.Context) (int64, error) {
 	var count int64
 	err := r.db.WithContext(ctx).Model(&models.User{}).Count(&count).Error
 	return count, err
+}
+
+var ErrRegistrationClosed = errors.New("initial account already registered")
+
+// CreateFirst admits exactly one initial user, including under concurrent requests.
+func (r *userRepository) CreateFirst(ctx context.Context, user *models.User) (bool, error) {
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// This write acquires SQLite's writer lock before checking the user count.
+		if err := tx.Exec("INSERT INTO registration_locks(id) VALUES (1) ON CONFLICT(id) DO NOTHING").Error; err != nil {
+			return err
+		}
+		var count int64
+		if err := tx.Model(&models.User{}).Count(&count).Error; err != nil {
+			return err
+		}
+		if count != 0 {
+			return ErrRegistrationClosed
+		}
+		return tx.Create(user).Error
+	})
+	if errors.Is(err, ErrRegistrationClosed) {
+		return false, nil
+	}
+	return err == nil, err
 }
 
 func (r *userRepository) CountWithAutoTranscription(ctx context.Context) (int64, error) {
