@@ -1644,18 +1644,6 @@ func (h *Handler) GetRegistrationStatus(c *gin.Context) {
 // @Failure 409 {object} map[string]string
 // @Router /api/v1/auth/register [post]
 func (h *Handler) Register(c *gin.Context) {
-	// Check if any users already exist
-	userCount, err := h.userRepo.Count(c.Request.Context())
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to check existing users"})
-		return
-	}
-
-	if userCount > 0 {
-		c.JSON(http.StatusConflict, gin.H{"error": "Registration is not allowed. Admin user already exists"})
-		return
-	}
-
 	var req RegisterRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid request: " + err.Error()})
@@ -1681,12 +1669,17 @@ func (h *Handler) Register(c *gin.Context) {
 		Password: hashedPassword,
 	}
 
-	if err := h.userRepo.Create(c.Request.Context(), &user); err != nil {
+	created, err := h.userRepo.CreateFirst(c.Request.Context(), &user)
+	if err != nil {
 		if strings.Contains(err.Error(), "UNIQUE constraint failed") {
 			c.JSON(http.StatusConflict, gin.H{"error": "Username already exists"})
 			return
 		}
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create user"})
+		return
+	}
+	if !created {
+		c.JSON(http.StatusConflict, gin.H{"error": "Registration is not allowed. Admin user already exists"})
 		return
 	}
 

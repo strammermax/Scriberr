@@ -5,6 +5,7 @@ import (
 	"scriberr/internal/web"
 	"scriberr/pkg/logger"
 	"scriberr/pkg/middleware"
+	"time"
 
 	"github.com/gin-gonic/gin"
 )
@@ -77,7 +78,7 @@ func SetupRoutes(handler *Handler, authService *auth.AuthService) *gin.Engine {
 		{
 			auth.GET("/registration-status", handler.GetRegistrationStatus)
 			auth.POST("/register", handler.Register)
-			auth.POST("/login", handler.Login)
+			auth.POST("/login", middleware.LoginRateLimit(20, 15*time.Minute), handler.Login)
 			auth.POST("/refresh", handler.Refresh)
 			auth.POST("/logout", handler.Logout)
 

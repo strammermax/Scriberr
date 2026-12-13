@@ -66,6 +66,7 @@ func Initialize(dbPath string) error {
 		&models.SpeakerMapping{},
 		&models.MultiTrackFile{},
 		&models.User{},
+		&models.RegistrationLock{},
 		&models.APIKey{},
 		&models.TranscriptionProfile{},
 		&models.LLMConfig{},
